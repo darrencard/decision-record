@@ -10,13 +10,14 @@ value, unit, source, window (from, to) and as_of, and is computed here from the 
 written by the model. The words it uses are a decision's own: open, decided, dropped, waiting longer than usual, past due. The
 bet's status words belong to did-it-land and never appear here.
 
+The brief parser and the record rules (schema, read checks, figure shape, the write that keeps every other key) are
+landing-engine's, copied into scripts/landing_engine/ by its tools/sync.py and pinned by hash in VENDORED.json.
+
 Standard library only. Python 3.11 or later.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import sys
 from datetime import date
@@ -26,25 +27,21 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import declog  # noqa: E402
-import landing_brief  # noqa: E402
+from landing_engine import brief as landing_brief  # noqa: E402
+from landing_engine import record as loop_record  # noqa: E402
 
-VERSION = "0.3.5"
+VERSION = "0.3.6"
 TOOL = f"decision-record {VERSION}"
 NEXT_IN_LOOP = "Next in the loop, 02 Spec: run spec-auditor on the bet's spec against this brief before build starts."
-SCHEMA = "landing-loop/1"
+SCHEMA = loop_record.SCHEMA
 KEY = "decisions"
-# The record order (Landing Loop contract). A skill reads only keys earlier than its own.
-ORDER = ("portfolio", "decisions", "spec", "release", "cost", "evals", "landed", "signals", "postmortem", "board_qa")
+ORDER = loop_record.ORDER
 READS = ("portfolio",)
-MAX_RECORD_BYTES = 2_000_000
-
-
-class RecordError(ValueError):
-    """A record, brief or log that cannot be used. Nothing is written when this is raised."""
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+# A record, brief or log that cannot be used. Nothing is written when it is raised.
+RecordError = loop_record.RecordError
+sha256 = loop_record.sha256
+path_for = loop_record.path_for
+figure = loop_record.figure
 
 
 def rel(path: Path, folder: Path) -> str:
@@ -52,25 +49,9 @@ def rel(path: Path, folder: Path) -> str:
     return Path(os.path.relpath(path.resolve(), folder.resolve())).as_posix()
 
 
-def path_for(folder: Path, bet: str) -> Path:
-    return folder / "landing" / f"{bet}.json"
-
-
 def load(path: Path, bet: str) -> dict[str, Any] | None:
-    """The record as it stands, or None when there is none yet."""
-    if not path.exists():
-        return None
-    if path.stat().st_size > MAX_RECORD_BYTES:
-        raise RecordError(f"{path} is over {MAX_RECORD_BYTES:,} bytes, so it is not a loop record.")
-    try:
-        record = json.loads(path.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
-        raise RecordError(f"{path} is not valid JSON ({e}). Fix it or move it; it is never overwritten.") from None
-    if not isinstance(record, dict) or record.get("schema") != SCHEMA:
-        raise RecordError(f"{path} is not a {SCHEMA} record. It is left as it is.")
-    if record.get("bet") != bet:
-        raise RecordError(f"{path} is the record for {record.get('bet')!r}, not {bet!r}. It is left as it is.")
-    return record
+    """The record as it stands, or None when there is none yet. landing-engine checks its size, schema and bet."""
+    return loop_record.load_at(path, bet)
 
 
 def read_brief(path: Path) -> landing_brief.Brief:
@@ -81,13 +62,6 @@ def read_brief(path: Path) -> landing_brief.Brief:
         raise RecordError(f"{path}: {e}") from None
     except OSError as e:
         raise RecordError(f"cannot read the brief {path} ({e.strerror}).") from None
-
-
-def figure(value: Any, unit: str, source: str, window_from: str | None, window_to: str | None, as_of: str) -> dict[str, Any]:
-    """One figure in the loop's shape. No figure without a source."""
-    if not source:
-        raise RecordError("a figure has no source. Every figure in the loop record needs one.")
-    return {"value": value, "unit": unit, "source": source, "window": {"from": window_from, "to": window_to}, "as_of": as_of}
 
 
 def tests_the_bar(r: declog.Record, brief: landing_brief.Brief) -> bool:
@@ -203,23 +177,6 @@ def build(
     return key
 
 
-def write(path: Path, record: dict[str, Any], key: dict[str, Any]) -> None:
-    """Write the `decisions` key. Every other key is kept as found, in the record order."""
-    head = {k: record[k] for k in ("schema", "bet", "brief") if k in record}
-    merged = dict(record)
-    merged[KEY] = key
-    ordered = dict(head)
-    for k in ORDER:
-        if k in merged:
-            ordered[k] = merged[k]
-    for k, v in merged.items():
-        ordered.setdefault(k, v)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(ordered, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
-
-
 def run(
     folder: Path,
     bet: str,
@@ -233,6 +190,7 @@ def run(
     """Read the record, brief and log; write the `decisions` key. Returns (record, key)."""
     p = path_for(folder, bet)
     record = load(p, bet)
+    starts = record is None
     if record is None:
         if brief_path is None:
             raise RecordError(f"there is no record at {p} yet. Pass --brief to start one.")
@@ -252,5 +210,6 @@ def run(
     log_ref = {"path": rel(log_path, folder), "sha256": sha256(log_path)}
     portfolio = record.get("portfolio")
     key = build(records, as_of, log_ref, brief, portfolio, usual_days, escalate_after, illustrative)
-    write(p, record, key)
+    # landing-engine writes the key in its place in the record order and keeps every other key as found.
+    loop_record.write(folder, bet, KEY, key, brief_path if starts else None, in_order=True)
     return record, key

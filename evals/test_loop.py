@@ -40,11 +40,12 @@ sys.path.insert(0, str(SCRIPTS / "vendor"))
 
 import declog  # noqa: E402
 import from_thread  # noqa: E402
-import landing_brief  # noqa: E402
 import loop  # noqa: E402
 import open_decisions  # noqa: E402
 import render_html  # noqa: E402
 import svgkit  # noqa: E402
+from landing_engine import brief as landing_brief  # noqa: E402
+from landing_engine import record as loop_record  # noqa: E402
 
 BET = "quote-drafting"
 AS_OF = "2026-11-26"  # the record key: the full log, read late in the loop
@@ -100,7 +101,19 @@ class Vendored(unittest.TestCase):
         for rel, pin in pins["files"].items():
             with self.subTest(rel=rel):
                 self.assertEqual(hashlib.sha256((SKILL / rel).read_bytes()).hexdigest(), pin["sha256"], f"{rel} changed. Copy it again and update VENDORED.json.")
-        self.assertTrue(pins["files"]["scripts/landing_brief.py"]["sha256"].startswith("2d13573543c74ebe"))
+
+    def test_engine_matches_its_landing_engine_pin(self):
+        """The brief parser and the record rules are landing-engine's, copied by its tools/sync.py and pinned by hash."""
+        pin = json.loads((SKILL / "VENDORED.json").read_text(encoding="utf-8"))["landing-engine"]
+        self.assertRegex(pin["commit"], r"^[0-9a-f]{40}$")
+        on_disk = {f"scripts/landing_engine/{p.name}" for p in (SCRIPTS / "landing_engine").glob("*.py")}
+        self.assertEqual(set(pin["files"]), on_disk)
+        for rel, info in pin["files"].items():
+            with self.subTest(file=rel):
+                self.assertEqual(hashlib.sha256((SKILL / rel).read_bytes()).hexdigest(), info["sha256"])
+        self.assertFalse((SCRIPTS / "landing_brief.py").exists(), "the old parser copy is gone; the engine's is the only one")
+        self.assertIs(loop.RecordError, loop_record.RecordError)
+        self.assertEqual(loop.ORDER, loop_record.ORDER)
 
     def test_the_acme_brief_parses_with_the_vendored_parser(self):
         b = landing_brief.parse((ACME / "briefs" / f"{BET}.md").read_text(encoding="utf-8"))
@@ -231,7 +244,8 @@ class LoopRecord(Work):
         self.assertEqual(self.run_loop()[0], 0)
         after = json.loads(self.record.read_text(encoding="utf-8"))
         self.assertEqual((after["landed"], after["spec"]), (rec["landed"], rec["spec"]))
-        self.assertEqual(list(after), ["schema", "bet", "brief", "portfolio", "decisions", "spec", "landed"])
+        # The decisions key goes before the first later key; the later keys stay in the order they were found.
+        self.assertEqual(list(after), ["schema", "bet", "brief", "portfolio", "decisions", "landed", "spec"])
         self.assertNotIn("stalled", json.dumps(after["decisions"]))
 
     def test_rerun_gives_the_same_bytes(self):
@@ -362,6 +376,15 @@ class Refusals(Work):
         self.assertEqual(code, 2)
         self.assertIn("invalid record", err)
         self.assertEqual(self.record.read_bytes(), before)
+
+    def test_the_key_goes_in_its_place_and_other_keys_stay_where_they_were(self):
+        record = json.loads(self.record.read_text(encoding="utf-8"))
+        record.pop("decisions", None)
+        moved = {"schema": record["schema"], "bet": record["bet"], "brief": record["brief"], "notes": "kept", "portfolio": record.get("portfolio", {}), "spec": {"tool": "x"}}
+        self.record.write_text(json.dumps(moved, indent=2) + "\n", encoding="utf-8")
+        code, err = self.run_loop()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(list(json.loads(self.record.read_text(encoding="utf-8"))), ["schema", "bet", "brief", "notes", "portfolio", "decisions", "spec"])
 
     def test_a_record_for_another_bet_is_left_alone(self):
         with self.assertRaises(loop.RecordError):

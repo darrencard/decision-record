@@ -4,7 +4,7 @@ description: Turns a Slack thread, meeting notes or a call transcript into a dec
 license: MIT. See LICENSE in the repository root.
 metadata:
   author: Dacard
-  version: "0.3.5"
+  version: "0.3.6"
 ---
 
 # Decision record
@@ -86,7 +86,7 @@ The loop keeps one project file per project, `landing/<bet>.json`. This skill re
 python3 scripts/open_decisions.py --log decisions.md --as-of YYYY-MM-DD --loop FOLDER --bet SLUG --html decisions.html --md decisions-read.md
 ```
 
-- With no record yet, add `--brief briefs/<bet>.md` to start one. The brief is read by the Leader Report's own parser (`scripts/landing_brief.py`, vendored byte-identical); a brief with any part missing is refused with every problem listed. Never write a brief parser or keyword list of your own.
+- With no record yet, add `--brief briefs/<bet>.md` to start one. The brief is read by landing-engine's parser (`scripts/landing_engine/brief.py`, copied by the engine's `tools/sync.py` and pinned by hash in `VENDORED.json`); a brief with any part missing is refused with every problem listed. Never write a brief parser or keyword list of your own.
 - A brief edited after the record opened (its sha256 changed), or an invalid log, is refused and nothing is written. Say so, and name the fix.
 - `rows` are the open decisions in the Leader Report's decision format, so its decision slide reads them unchanged. `decided` lists each call with the one person who made it. `brief.tested_by` names the decided record whose success signal is the brief's target; if none does, it is listed under `gaps`. Without a `portfolio` key, that is a gap too: say "portfolio not read: run `bet-portfolio-review` first".
 - Every figure (open, decided, waiting longer than usual, past due, oldest open, usual days to decide, days waiting and days to decide per record) carries value, unit, source, window and as_of, counted in code. Quote them; never work one out.

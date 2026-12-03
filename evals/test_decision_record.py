@@ -680,11 +680,11 @@ class TestRepoHygiene(unittest.TestCase):
         sys.path.insert(0, str(SCRIPTS))
         import loop
 
-        self.assertEqual(plugin["version"], "0.3.5")
-        self.assertIn('version: "0.3.5"', skill)
-        self.assertIn('version = "0.3.5"', project)
-        self.assertIn("## 0.3.5, 2026-11-27", changelog)
-        self.assertEqual(loop.VERSION, "0.3.5")
+        self.assertEqual(plugin["version"], "0.3.6")
+        self.assertIn('version: "0.3.6"', skill)
+        self.assertIn('version = "0.3.6"', project)
+        self.assertIn("## 0.3.6, 2026-12-03", changelog)
+        self.assertEqual(loop.VERSION, "0.3.6")
 
 
 if __name__ == "__main__":
