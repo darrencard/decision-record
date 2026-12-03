@@ -1,6 +1,6 @@
 [project]
 name = "decision-record"
-version = "0.3.5"
+version = "0.3.6"
 description = "A Claude skill that turns a thread, notes or a transcript into a decision record, ages open decisions, and writes the decisions key of the Landing Loop record."
 license = "MIT"
 requires-python = ">=3.11"
@@ -12,7 +12,7 @@ line-length = 180
 target-version = "py311"
 # Copied unchanged from the Leader Report at a pinned commit (VENDORED.json); linted there, never edited here.
 # svgkit is copied byte for byte from landing-loop at a pinned commit (VENDORED.json); linted there, never edited here.
-extend-exclude = ["skills/decision-record/scripts/landing_brief.py", "skills/decision-record/scripts/vendor"]
+extend-exclude = ["skills/decision-record/scripts/landing_engine", "skills/decision-record/scripts/vendor"]
 
 [tool.ruff.lint]
 # E, F: errors and unused names. I: import order. B: likely bugs. UP: syntax older than Python 3.11.

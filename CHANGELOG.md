@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.6, 2026-12-03
+
+- Runs on landing-engine 0.1.1 (commit 1dd7f84), copied into `scripts/landing_engine/` by its `tools/sync.py` and pinned by hash in `VENDORED.json`. The brief parser, the record schema and order, the read and its checks, the figure shape and the write are the engine's; this skill's copy of `landing_brief.py` and its own record code are gone.
+- The `decisions` key goes in its place in the record order, and every other key stays where it was found. Before, the whole record was re-sorted into the order on each write; a record already in order (every record the loop writes) reads the same either way.
+- The Acme sample is unchanged apart from the version stamp.
+
 ## 0.3.5, 2026-11-27
 
 - 12px floor: `floor_fonts` raises every size under 12px to 12px, and the page's own labels (What to do next, Decides, When, the figure labels, rank labels and quote sources) are 12px; no 11.5px text remains. The vendored files are unchanged. Test: no font size under 12px in the page CSS.
